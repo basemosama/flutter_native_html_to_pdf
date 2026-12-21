@@ -1,3 +1,13 @@
+## 3.2.0
+* Web: render reports in bands instead of one full-document clone per page. A 180-page report converts in about 15 seconds instead of about 10 minutes (the time no longer grows with pages x document size).
+* Web: render the HTML in an isolated, sandboxed iframe. html2canvas no longer clones the host app, report CSS can no longer leak into the app, the `<html dir>`/`lang` attributes are honoured, and scripts or inline handlers in the HTML do not run.
+* Web: page breaks are planned from a single layout read, so table rows (`tr`), rowspan groups and the elements in `avoidBreakInsideSelectors` are no longer cut across pages. A page that follows a forced break starts `pageBreakPadding` lower.
+* Add `convertHtmlToPdfBytes(onProgress:)`, reporting `(donePages, totalPages)` on web.
+* Add `PdfWebOptions.maxPages` and `PdfTooLargeException`: a longer document is rejected before rendering.
+* Add `HtmlWrapOptions.keepWithNextSelectors` (for example a section title) so the element is not left alone at the bottom of a page.
+* Android/iOS: the injected page-break script no longer re-checks table rows on every pass (a margin cannot move a row), and only the elements it moves lose their native `break-inside: avoid`, so rows keep the print engine's avoidance.
+* Web: the final page is background-filled like the others, and a sub-3px remainder no longer adds a blank page.
+
 ## 3.1.0
 * Add iOS Swift Package Manager support by introducing an SPM package at `ios/flutter_native_html_to_pdf`
 * Move iOS plugin Swift sources from `ios/Classes` to `ios/flutter_native_html_to_pdf/Sources/flutter_native_html_to_pdf`

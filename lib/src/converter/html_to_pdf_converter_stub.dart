@@ -15,6 +15,7 @@ class HtmlToPdfConverter {
   Future<Uint8List> convertHtmlToPdfBytes({
     required String html,
     PdfOptions? options,
+    void Function(int done, int total)? onProgress,
   }) {
     throw UnsupportedError(
         'convertHtmlToPdfBytes is not supported on this platform');

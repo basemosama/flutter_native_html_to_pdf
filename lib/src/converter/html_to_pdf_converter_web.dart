@@ -1,12 +1,11 @@
 import 'package:flutter/services.dart';
 
+import '../models/pdf_exceptions.dart';
 import '../models/pdf_options.dart';
 import '../utils/html_pdf_helper.dart';
+import '../web/flutter_native_html_to_pdf_web.dart';
 
 class HtmlToPdfConverter {
-  static const MethodChannel _channel =
-      MethodChannel('flutter_native_html_to_pdf');
-
   /// Not supported on web. Use [convertHtmlToPdfBytes] instead.
   ///
   /// Throws [UnsupportedError] because web has no filesystem.
@@ -22,47 +21,41 @@ class HtmlToPdfConverter {
     );
   }
 
+  /// Converts [html] to PDF bytes in the browser.
+  ///
+  /// [onProgress] receives `(donePages, totalPages)` after every page.
+  /// Throws a [PdfTooLargeException] when `PdfWebOptions.maxPages` is set and
+  /// the document needs more pages.
   Future<Uint8List> convertHtmlToPdfBytes({
     required String html,
     PdfOptions? options,
+    void Function(int done, int total)? onProgress,
   }) async {
     final pageSize = options?.pageSize;
-    final preparedHtml = options?.wrapOptions != null
+    final wrapOptions = options?.wrapOptions;
+    final preparedHtml = wrapOptions != null
         ? HtmlPdfHelper.wrapHtml(
             html,
-            options: options!.wrapOptions!,
-            pageSize: options.pageSize,
+            options: wrapOptions,
+            pageSize: options!.pageSize,
           )
         : html;
-    final selectors = options?.wrapOptions?.avoidBreakInsideSelectors ?? [];
-    final breakPadding = options?.wrapOptions?.pageBreakPadding ?? 12.0;
     final webOptions = options?.webOptions ?? const PdfWebOptions();
-    final Uint8List? bytes = await _channel.invokeMethod<Uint8List>(
-      'convertHtmlToPdfBytes',
-      {
-        'html': preparedHtml,
-        if (pageSize != null) 'pageWidth': pageSize.width,
-        if (pageSize != null) 'pageHeight': pageSize.height,
-        if (selectors.isNotEmpty) 'avoidBreakSelectors': selectors,
-        'pageBreakPadding': breakPadding,
-        'webImageFormat': webOptions.imageFormat.name,
-        'webJpegQuality': webOptions.jpegQuality,
-        'webFlattenVisualEffects':
-            webOptions.flattenVisualEffectsForLargeDocuments,
-        'webLargeDocumentPageThreshold':
-            webOptions.largeDocumentPageThreshold,
-        'webYieldBetweenPages': webOptions.yieldBetweenPages,
-      },
+    return convertHtmlToPdfBytesOnWeb(
+      html: preparedHtml,
+      pageWidth: pageSize?.width,
+      pageHeight: pageSize?.height,
+      avoidBreakSelectors: wrapOptions?.avoidBreakInsideSelectors ?? const [],
+      breakPadding: wrapOptions?.pageBreakPadding ?? 12.0,
+      imageFormat: webOptions.imageFormat.name,
+      jpegQuality: webOptions.jpegQuality,
+      flattenVisualEffects: webOptions.flattenVisualEffectsForLargeDocuments,
+      largeDocumentPageThreshold: webOptions.largeDocumentPageThreshold,
+      yieldBetweenPages: webOptions.yieldBetweenPages,
+      maxPages: webOptions.maxPages,
+      keepWithNextSelectors: wrapOptions?.keepWithNextSelectors ?? const [],
+      onProgress: onProgress,
     );
-
-    if (bytes == null) {
-      throw PlatformException(
-        code: 'NULL_RESULT',
-        message: 'Web side returned null bytes.',
-      );
-    }
-
-    return bytes;
   }
 }
 

@@ -38,14 +38,21 @@ class PdfWebOptions {
   /// thread blocking for long conversions.
   final bool yieldBetweenPages;
 
+  /// Largest page count the web renderer accepts. A longer document is
+  /// rejected before any rendering with a `PdfTooLargeException`, so a huge
+  /// report cannot freeze the tab. Null means no limit.
+  final int? maxPages;
+
   const PdfWebOptions({
     this.imageFormat = PdfWebImageFormat.auto,
     this.jpegQuality = 0.86,
     this.flattenVisualEffectsForLargeDocuments = true,
     this.largeDocumentPageThreshold = 8,
     this.yieldBetweenPages = true,
+    this.maxPages,
   }) : assert(jpegQuality >= 0 && jpegQuality <= 1),
-       assert(largeDocumentPageThreshold > 0);
+       assert(largeDocumentPageThreshold > 0),
+       assert(maxPages == null || maxPages > 0);
 }
 
 /// Options for wrapping raw HTML with a full document structure
@@ -89,6 +96,13 @@ class HtmlWrapOptions {
   /// the page edge. Defaults to `12.0`.
   final double pageBreakPadding;
 
+  /// CSS selectors for elements that must stay on the same page as the
+  /// element right after them, such as a section title above its table.
+  ///
+  /// Native print engines get `break-after: avoid`; the web renderer moves the
+  /// element to the next page when the break would fall between the two.
+  final List<String> keepWithNextSelectors;
+
   /// CSS background color for `html` and `body`.
   ///
   /// When omitted, defaults to `'white'`. Set to any valid CSS color
@@ -102,6 +116,7 @@ class HtmlWrapOptions {
     this.googleFonts = const [],
     this.avoidBreakInsideSelectors = const [],
     this.pageBreakPadding = 12.0,
+    this.keepWithNextSelectors = const [],
     this.backgroundColor,
   });
 }
