@@ -43,6 +43,7 @@ class HtmlPdfHelper {
         fontFamily: fontFamily,
         googleFonts: googleFonts,
         avoidBreakInsideSelectors: options.avoidBreakInsideSelectors,
+        keepWithNextSelectors: options.keepWithNextSelectors,
         backgroundColor: bg,
         pageCssSize: pageCssSize,
         pageCssMargin: pageCssMargin,
@@ -50,7 +51,8 @@ class HtmlPdfHelper {
     }
 
     final fontLinks = _buildGoogleFontLinks(googleFonts);
-    final breakCss = _buildBreakInsideCss(options.avoidBreakInsideSelectors);
+    final breakCss = _buildBreakInsideCss(options.avoidBreakInsideSelectors) +
+        _buildKeepWithNextCss(options.keepWithNextSelectors);
 
     return '''
 <!DOCTYPE html>
@@ -99,6 +101,12 @@ $html
     return '    $joined {\n      page-break-inside: avoid;\n      break-inside: avoid;\n    }\n';
   }
 
+  static String _buildKeepWithNextCss(List<String> selectors) {
+    if (selectors.isEmpty) return '';
+    final joined = selectors.join(',\n    ');
+    return '    $joined {\n      page-break-after: avoid;\n      break-after: avoid;\n    }\n';
+  }
+
   /// Injects a `<script>` before `</body>` that walks the DOM on load,
   /// finds elements matching [selectors] that would be split across page
   /// boundaries, and pushes them to the next page with margin-top.
@@ -117,16 +125,15 @@ $html
     final selectorList =
         selectors.map((s) => "'${s.replaceAll("'", "\\'")}'").join(', ');
 
-    // Override CSS page-break-inside for the target selectors in print mode
-    // so only the JS script controls page breaks (with padding).
-    // Also reset @page margin to 0 so the JS page-height calculation
-    // matches the actual content area per page.
-    final selectorCss = selectors.join(',\n  ');
-    final overrideStyle = '''
+    // Only elements the script manages (marked with .pdf-pushed-by-script) lose
+    // their native `break-inside: avoid`; table rows and cells are left to the
+    // print engine because a margin cannot move them. Also reset the @page
+    // margin to 0 so the JS page-height calculation matches the content area.
+    const overrideStyle = '''
 <style>
 @media print {
   @page { margin: 0 !important; }
-  $selectorCss {
+  .pdf-pushed-by-script {
     page-break-inside: auto !important;
     break-inside: auto !important;
   }
@@ -140,14 +147,24 @@ $html
   var cssPageH = $cssPageH;
   var selectors = [$selectorList];
   var padding = $padding;
+  var managed = [];
+
+  function collectManaged() {
+    var all = document.querySelectorAll(selectors.join(', '));
+    for (var i = 0; i < all.length; i++) {
+      // Margins do not apply to table rows, cells or row groups.
+      if (window.getComputedStyle(all[i]).display.indexOf('table-') === 0) continue;
+      all[i].classList.add('pdf-pushed-by-script');
+      managed.push(all[i]);
+    }
+  }
 
   function avoidPageBreaks() {
-    var selector = selectors.join(', ');
+    collectManaged();
     for (var pass = 0; pass < 10; pass++) {
       var changed = false;
-      var elements = document.querySelectorAll(selector);
-      for (var i = 0; i < elements.length; i++) {
-        var el = elements[i];
+      for (var i = 0; i < managed.length; i++) {
+        var el = managed[i];
         var rect = el.getBoundingClientRect();
         var top = rect.top + window.scrollY;
         var bottom = top + rect.height;
@@ -205,6 +222,7 @@ $html
     required String fontFamily,
     required List<String> googleFonts,
     List<String> avoidBreakInsideSelectors = const [],
+    List<String> keepWithNextSelectors = const [],
     String backgroundColor = 'white',
     String pageCssSize = 'A4',
     String pageCssMargin = '12mm',
@@ -234,7 +252,8 @@ $html
       }
     }
 
-    final breakCss = _buildBreakInsideCss(avoidBreakInsideSelectors);
+    final breakCss = _buildBreakInsideCss(avoidBreakInsideSelectors) +
+        _buildKeepWithNextCss(keepWithNextSelectors);
     final pdfStyle = '''
 <style>
   @page { size: $pageCssSize; margin: $pageCssMargin; }

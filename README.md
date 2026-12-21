@@ -129,6 +129,7 @@ final bytes = await converter.convertHtmlToPdfBytes(
 | `googleFonts` | `List<String>` | `[]` | Google Font specs to load (e.g. `['Cairo:wght@400;700']`) |
 | `backgroundColor` | `String?` | `'white'` | CSS background color for html/body |
 | `avoidBreakInsideSelectors` | `List<String>` | `[]` | CSS selectors for elements that should not split across pages |
+| `keepWithNextSelectors` | `List<String>` | `[]` | CSS selectors for elements that must stay on the same page as the next element (for example a section title above its table) |
 | `pageBreakPadding` | `double` | `12.0` | Extra top padding (px) when an element is pushed to the next page |
 
 ### How Wrapping Works
@@ -179,7 +180,7 @@ PdfOptions(
 
 **How it works per platform:**
 - **Android/iOS**: Injects CSS `break-inside: avoid` (native print engines respect it) and a JavaScript that adjusts element positions at page boundaries
-- **Web**: Pre-processes the DOM before html2canvas captures, inserting margin to push boundary-crossing elements to the next page
+- **Web**: Plans the page cuts from one layout read of the sandboxed report, ending a page above any element in `avoidBreakInsideSelectors` that would straddle the boundary (rows of a `tr` selector, and rowspan groups, included). The next page starts `pageBreakPadding` lower
 
 ### Manual (via CSS classes in your HTML)
 
@@ -203,7 +204,10 @@ On web, `convertHtmlToPdfBytes` uses [html2canvas](https://html2canvas.hertzen.c
 
 - `convertHtmlToPdf` (file-based) is **not supported** — throws `UnsupportedError`. Use `convertHtmlToPdfBytes` instead
 - Output is rasterized (image-based PDF), not vector. Text is not selectable in the PDF
-- Long documents are captured page by page on web instead of as one giant canvas, which reduces black/blank output on heavy reports
+- The report renders in a sandboxed iframe and is captured in bands of several pages (within the browser's canvas size limits), then cut into pages. Time grows with the page count, not with pages x document size: about 15 s for a 180-page report
+- `convertHtmlToPdfBytes(onProgress: (done, total) {...})` reports rendered pages
+- `PdfWebOptions(maxPages: n)` rejects a longer document before rendering with a `PdfTooLargeException`; catch it to offer a smaller export
+- A single image taller than a page cannot avoid a split; cap its height in your CSS (for example `max-height: 700px`)
 - Some complex CSS (box-shadow, certain gradients) may render slightly differently than the browser
 - SVG data-URI images are automatically pre-rasterized to PNG for compatibility
 - `letter-spacing` CSS is reset to prevent Arabic ligature issues with html2canvas

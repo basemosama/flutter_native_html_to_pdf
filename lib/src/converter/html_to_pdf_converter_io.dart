@@ -80,9 +80,13 @@ class HtmlToPdfConverter {
   ///
   /// Returns a [Uint8List] containing the raw PDF data.
   /// Throws a [PlatformException] on native errors.
+  ///
+  /// [onProgress] is only used on web, where it reports rendered pages; the
+  /// native renderers do not report progress.
   Future<Uint8List> convertHtmlToPdfBytes({
     required String html,
     PdfOptions? options,
+    void Function(int done, int total)? onProgress,
   }) async {
     final pageSize = options?.pageSize;
     var preparedHtml = options?.wrapOptions != null
