@@ -1,3 +1,6 @@
+## 3.2.1
+* Web: fonts a report declares itself (`@font-face` rules, or a Google Fonts `<link>`) are now used in the PDF. html2canvas paints on a canvas of the host page, which cannot see fonts that exist only inside the report iframe, so the text fell back to the generic font with wrong spacing. The fonts are registered on the host page for the render and removed afterwards.
+
 ## 3.2.0
 * Web: render reports in bands instead of one full-document clone per page. A 180-page report converts in about 15 seconds instead of about 10 minutes (the time no longer grows with pages x document size).
 * Web: render the HTML in an isolated, sandboxed iframe. html2canvas no longer clones the host app, report CSS can no longer leak into the app, the `<html dir>`/`lang` attributes are honoured, and scripts or inline handlers in the HTML do not run.
