@@ -196,11 +196,16 @@ Future<void> _ensureHelperLoaded() async {
 
   var iframeDoc = null;
   var flattenStyle = null;
+  var hostFontFaces = [];
 
   function cleanup() {
     if (iframe.parentNode) {
       iframe.parentNode.removeChild(iframe);
     }
+    for (var i = 0; i < hostFontFaces.length; i++) {
+      try { document.fonts.delete(hostFontFaces[i]); } catch (e) {}
+    }
+    hostFontFaces = [];
   }
 
   function hasTimeBudget(since, ms) {
@@ -274,6 +279,85 @@ Future<void> _ensureHelperLoaded() async {
     }
     return Promise.race([
       fonts.ready.catch(function() {}),
+      new Promise(function(resolve) { setTimeout(resolve, 15000); })
+    ]);
+  }
+
+  function collectFontFaceRules(rules, out) {
+    for (var i = 0; i < rules.length; i++) {
+      var rule = rules[i];
+      // 5 = CSSRule.FONT_FACE_RULE
+      if (rule.type !== 5) {
+        continue;
+      }
+      var style = rule.style;
+      out.push({
+        family: style.getPropertyValue('font-family').replace(/^["']|["']$/g, ''),
+        src: style.getPropertyValue('src'),
+        style: style.getPropertyValue('font-style'),
+        weight: style.getPropertyValue('font-weight'),
+        stretch: style.getPropertyValue('font-stretch'),
+        unicodeRange: style.getPropertyValue('unicode-range')
+      });
+    }
+  }
+
+  // A cross-origin stylesheet (Google Fonts) hides its rules from the page,
+  // so its CSS is fetched and parsed instead.
+  async function collectRemoteFontFaceRules(href, out) {
+    try {
+      var response = await Promise.race([
+        fetch(href, { mode: 'cors' }),
+        new Promise(function(resolve, reject) {
+          setTimeout(function() { reject(new Error('timeout')); }, 10000);
+        })
+      ]);
+      var sheet = new CSSStyleSheet();
+      sheet.replaceSync(await response.text());
+      collectFontFaceRules(sheet.cssRules, out);
+    } catch (e) {}
+  }
+
+  // html2canvas paints on a canvas of the host page, which cannot see fonts
+  // declared only inside the report iframe: the text would fall back to the
+  // generic font. Registers the report's fonts on the host page for the
+  // render; cleanup() removes them.
+  async function mirrorFontsToHost() {
+    if (typeof FontFace === 'undefined' || !document.fonts) {
+      return;
+    }
+    var descriptors = [];
+    var sheets = iframeDoc.styleSheets;
+    for (var i = 0; i < sheets.length; i++) {
+      var rules = null;
+      try { rules = sheets[i].cssRules; } catch (e) { rules = null; }
+      if (rules) {
+        collectFontFaceRules(rules, descriptors);
+      } else if (sheets[i].href) {
+        await collectRemoteFontFaceRules(sheets[i].href, descriptors);
+      }
+    }
+
+    var loads = [];
+    for (var j = 0; j < descriptors.length; j++) {
+      var d = descriptors[j];
+      if (!d.family || !d.src) {
+        continue;
+      }
+      try {
+        var face = new FontFace(d.family, d.src, {
+          style: d.style || 'normal',
+          weight: d.weight || 'normal',
+          stretch: d.stretch || 'normal',
+          unicodeRange: d.unicodeRange || 'U+0-10FFFF'
+        });
+        document.fonts.add(face);
+        hostFontFaces.push(face);
+        loads.push(face.load().catch(function() {}));
+      } catch (e) {}
+    }
+    await Promise.race([
+      Promise.all(loads),
       new Promise(function(resolve) { setTimeout(resolve, 15000); })
     ]);
   }
@@ -541,6 +625,7 @@ Future<void> _ensureHelperLoaded() async {
     iframeDoc.head.appendChild(fixStyle);
 
     await waitForFonts();
+    await mirrorFontsToHost();
     await waitForImages();
     await rasterizeSvgImages();
     await nextFrame();
